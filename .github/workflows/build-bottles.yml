@@ -96,6 +96,21 @@ jobs:
 
       - name: Create bottles
         run: |
+          # brew bottle 需要 homebrew-core tap（API 模式默认没有这个 tap）。
+          # 按 API 数据冻结的同一 commit 浅克隆一份，保证 formula 版本与刚编译的一致。
+          FIRST="$(echo $FORMULAE | awk '{print $1}')"
+          SHA="$(brew info --json=v2 "$FIRST" | jq -r '.formulae[0].tap_git_head')"
+          echo "homebrew-core commit: $SHA"
+          TAP="$(brew --repository)/Library/Taps/homebrew/homebrew-core"
+          if [ ! -d "$TAP/.git" ]; then
+            mkdir -p "$TAP"
+            git -C "$TAP" init -q
+            git -C "$TAP" remote add origin https://github.com/Homebrew/homebrew-core
+            git -C "$TAP" fetch --depth 1 origin "$SHA"
+            git -C "$TAP" checkout -q FETCH_HEAD
+          fi
+          git config --global user.email "actions@github.com"
+          git config --global user.name "GitHub Actions"
           mkdir -p dist
           for f in $FORMULAE; do
             if grep -qx "$f" failed.txt; then continue; fi
