@@ -1,0 +1,81 @@
+name: Build Intel Homebrew bottles
+
+on:
+  workflow_dispatch:
+    inputs:
+      formulae:
+        description: "Formulae to build (space-separated)"
+        required: false
+        default: "fzf fd bat ripgrep zoxide"
+
+permissions:
+  contents: read
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
+  HOMEBREW_NO_ENV_HINTS: "1"
+  FORMULAE: ${{ inputs.formulae || 'fzf fd bat ripgrep zoxide' }}
+
+jobs:
+  build:
+    # macOS 15 Sequoia on Intel x86_64
+    runs-on: macos-15-intel
+    timeout-minutes: 180
+    steps:
+      - name: Runner info
+        run: |
+          sw_vers
+          uname -m
+          brew --version
+          (go version || true)
+          (cargo --version || true)
+          echo "formulae: $FORMULAE"
+
+      - name: Install Rust toolchain (if missing)
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Install Go toolchain (if missing)
+        run: |
+          if ! command -v go >/dev/null 2>&1; then
+            GO_VER="$(curl -fsSL 'https://go.dev/dl/?mode=json' | jq -r '.[0].version')"
+            echo "Installing Go ${GO_VER}"
+            curl -fsSL -o "$RUNNER_TEMP/go.tar.gz" "https://go.dev/dl/${GO_VER}.darwin-amd64.tar.gz"
+            sudo rm -rf /usr/local/go
+            sudo tar -C /usr/local -xzf "$RUNNER_TEMP/go.tar.gz"
+            echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Build formulae from source
+        run: |
+          brew install --build-from-source --build-bottle --ignore-dependencies $FORMULAE
+
+      - name: Create bottles
+        run: |
+          mkdir -p dist
+          for f in $FORMULAE; do
+            brew bottle "$f"
+          done
+          ls -la ./*.bottle*.tar.gz
+          mv ./*.bottle*.tar.gz dist/
+
+      - name: Summary
+        run: |
+          {
+            echo "## Built bottles (macos-15-intel)"
+            echo ""
+            echo '```'
+            ls -la dist/
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload bottles
+        uses: actions/upload-artifact@v4
+        with:
+          name: bottles-macos15-intel
+          path: dist/*.bottle.tar.gz
+          if-no-files-found: error
