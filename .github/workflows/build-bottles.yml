@@ -50,8 +50,27 @@ jobs:
             echo "/usr/local/go/bin" >> "$GITHUB_PATH"
           fi
 
+      - name: Expose Go / Rust to Homebrew superenv
+        run: |
+          # Homebrew 的 superenv 会重置 PATH（不含 /usr/local/go/bin、~/.cargo/bin），
+          # 导致 formula 的 fetch/install 阶段找不到 go / cargo。
+          # 解决办法：在 superenv 的 shim 目录放一层转发脚本。
+          SHIMS="$(brew --repo)/Library/Homebrew/shims/mac/super/bin"
+          mkdir -p "$SHIMS"
+          for name in go gofmt cargo rustc rustdoc rustup; do
+            bin="$(command -v "$name" || true)"
+            if [ -n "$bin" ]; then
+              printf '#!/bin/bash\nexec "%s" "$@"\n' "$bin" > "$SHIMS/$name"
+              chmod +x "$SHIMS/$name"
+              echo "shim $name -> $bin"
+            else
+              echo "warning: $name not found in PATH, skipped"
+            fi
+          done
+
       - name: Build formulae from source
         run: |
+          which go cargo rustc
           brew install --build-bottle --ignore-dependencies $FORMULAE
 
       - name: Create bottles
