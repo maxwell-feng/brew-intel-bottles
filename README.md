@@ -14,6 +14,6 @@ Homebrew 官方从 2026 年 9 月起不再为 Intel macOS 提供预编译瓶（b
 ## 工作流做了什么
 
 - 如 runner 上没有 Rust / Go 工具链则先装（rustup / go.dev 官方包）
-- `brew install --build-from-source --build-bottle --ignore-dependencies <formulae>`
-  （跳过 brew 里同样没有瓶的 rust/go 依赖，直接用 PATH 里的工具链编译）
+- `brew install --build-bottle --ignore-dependencies <formulae>`
+  （`--build-bottle` 即源码编译并准备打瓶；跳过 brew 里同样没有瓶的 rust/go 依赖，直接用 PATH 里的工具链编译）
 - `brew bottle <formula>` 生成 `.bottle.tar.gz` 并上传为 artifact

@@ -52,7 +52,7 @@ jobs:
 
       - name: Build formulae from source
         run: |
-          brew install --build-from-source --build-bottle --ignore-dependencies $FORMULAE
+          brew install --build-bottle --ignore-dependencies $FORMULAE
 
       - name: Create bottles
         run: |
