@@ -71,16 +71,38 @@ jobs:
       - name: Build formulae from source
         run: |
           which go cargo rustc
-          brew install --build-bottle --ignore-dependencies $FORMULAE
+          : > failed.txt
+          for f in $FORMULAE; do
+            echo "==== building $f ===="
+            if ! brew install --build-bottle --ignore-dependencies "$f"; then
+              echo "$f" >> failed.txt
+              echo "::warning::brew build failed for $f (will try fallback if available)"
+            fi
+          done
+          echo "failed: $(tr '\n' ' ' < failed.txt)"
+
+      - name: Fallback: build bat standalone (vendored oniguruma)
+        if: contains(env.FORMULAE, 'bat')
+        run: |
+          if grep -qx bat failed.txt; then
+            mkdir -p dist
+            cargo install bat --locked --root "$RUNNER_TEMP/bat-root"
+            "$RUNNER_TEMP/bat-root/bin/bat" --version
+            tar -C "$RUNNER_TEMP/bat-root" -czf dist/bat-standalone-macos-x86_64.tar.gz bin/bat
+            echo "bat standalone built OK"
+          else
+            echo "bat was built by brew; skip fallback"
+          fi
 
       - name: Create bottles
         run: |
           mkdir -p dist
           for f in $FORMULAE; do
+            if grep -qx "$f" failed.txt; then continue; fi
             brew bottle "$f"
           done
-          ls -la ./*.bottle*.tar.gz
-          mv ./*.bottle*.tar.gz dist/
+          ls -la ./*.bottle*.tar.gz || true
+          mv ./*.bottle*.tar.gz dist/ 2>/dev/null || true
 
       - name: Summary
         run: |
@@ -88,13 +110,15 @@ jobs:
             echo "## Built bottles (macos-15-intel)"
             echo ""
             echo '```'
-            ls -la dist/
+            ls -la dist/ || true
             echo '```'
+            echo ""
+            echo "failed formulae: $(tr '\n' ' ' < failed.txt)"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload bottles
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: bottles-macos15-intel
-          path: dist/*.bottle.tar.gz
+          path: dist/*
           if-no-files-found: error
