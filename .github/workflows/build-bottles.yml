@@ -81,7 +81,7 @@ jobs:
           done
           echo "failed: $(tr '\n' ' ' < failed.txt)"
 
-      - name: Fallback: build bat standalone (vendored oniguruma)
+      - name: Fallback - build bat standalone (vendored oniguruma)
         if: contains(env.FORMULAE, 'bat')
         run: |
           if grep -qx bat failed.txt; then
